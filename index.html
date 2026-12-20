@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Minesweeper Sederhana</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f0f0;
+            text-align: center;
+        }
+        h1 {
+            margin-top: 20px;
+        }
+        #controls {
+            margin-top: 20px;
+        }
+        #controls input {
+            width: 50px;
+            margin: 0 5px;
+            padding: 4px;
+            font-size: 16px;
+        }
+        #game {
+            display: inline-block;
+            margin-top: 20px;
+        }
+        .row {
+            display: flex;
+        }
+        .cell {
+            width: 30px;
+            height: 30px;
+            background: #bdbdbd;
+            border: 1px solid #888;
+            font-size: 18px;
+            line-height: 30px;
+            text-align: center;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+        }
+        .cell.open {
+            background: #e0e0e0;
+            cursor: default;
+        }
+        .cell.mine {
+            background: #ff5252;
+            color: #fff;
+        }
+        .cell.flag {
+            background: #ffd600;
+            color: #333;
+        }
+        #status {
+            margin: 20px;
+            font-size: 18px;
+        }
+        #restart {
+            margin-bottom: 20px;
+            padding: 8px 16px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>Minesweeper Sederhana</h1>
+    <div id="controls">
+        <label>Baris: <input type="number" id="inputRows" min="3" max="30" value="9"></label>
+        <label>Kolom: <input type="number" id="inputCols" min="3" max="30" value="9"></label>
+        <label>Ranjau: <input type="number" id="inputMines" min="1" max="99" value="10"></label>
+        <button id="apply">Terapkan</button>
+    </div>
+    <button id="restart">Restart</button>
+    <div id="status"></div>
+    <div id="game"></div>
+    <script>
+        let ROWS = 9;
+        let COLS = 9;
+        let MINES = 10;
+
+        let board = [];
+        let revealed = [];
+        let flagged = [];
+        let gameOver = false;
+
+        function initGame() {
+            // Validasi jumlah ranjau
+            let maxMines = ROWS * COLS - 1;
+            if (MINES > maxMines) MINES = maxMines;
+            document.getElementById('inputMines').max = maxMines;
+            document.getElementById('inputMines').value = MINES;
+
+            board = [];
+            revealed = [];
+            flagged = [];
+            gameOver = false;
+            document.getElementById('status').textContent = '';
+            // Init arrays
+            for (let r = 0; r < ROWS; r++) {
+                board[r] = [];
+                revealed[r] = [];
+                flagged[r] = [];
+                for (let c = 0; c < COLS; c++) {
+                    board[r][c] = 0;
+                    revealed[r][c] = false;
+                    flagged[r][c] = false;
+                }
+            }
+            // Place mines
+            let minesPlaced = 0;
+            while (minesPlaced < MINES) {
+                let r = Math.floor(Math.random() * ROWS);
+                let c = Math.floor(Math.random() * COLS);
+                if (board[r][c] !== 'M') {
+                    board[r][c] = 'M';
+                    minesPlaced++;
+                }
+            }
+            // Calculate numbers
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c] === 'M') continue;
+                    let count = 0;
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            let nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                                if (board[nr][nc] === 'M') count++;
+                            }
+                        }
+                    }
+                    board[r][c] = count;
+                }
+            }
+            renderBoard();
+        }
+
+        function renderBoard() {
+            const gameDiv = document.getElementById('game');
+            gameDiv.innerHTML = '';
+            for (let r = 0; r < ROWS; r++) {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'row';
+                for (let c = 0; c < COLS; c++) {
+                    const cellDiv = document.createElement('div');
+                    cellDiv.className = 'cell';
+                    if (revealed[r][c]) {
+                        cellDiv.classList.add('open');
+                        if (board[r][c] === 'M') {
+                            cellDiv.classList.add('mine');
+                            cellDiv.textContent = '💣';
+                        } else if (board[r][c] > 0) {
+                            cellDiv.textContent = board[r][c];
+                        }
+                    } else if (flagged[r][c]) {
+                        cellDiv.classList.add('flag');
+                        cellDiv.textContent = '🚩';
+                    }
+                    cellDiv.addEventListener('click', (e) => {
+                        if (gameOver) return;
+                        if (flagged[r][c]) return;
+                        revealCell(r, c);
+                    });
+                    cellDiv.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        if (gameOver || revealed[r][c]) return;
+                        flagged[r][c] = !flagged[r][c];
+                        renderBoard();
+                    });
+                    rowDiv.appendChild(cellDiv);
+                }
+                gameDiv.appendChild(rowDiv);
+            }
+        }
+
+        function revealCell(r, c) {
+            if (revealed[r][c] || flagged[r][c]) return;
+            revealed[r][c] = true;
+            if (board[r][c] === 'M') {
+                gameOver = true;
+                revealAllMines();
+                document.getElementById('status').textContent = 'Game Over! Kamu kalah!';
+                return;
+            }
+            if (board[r][c] === 0) {
+                // Reveal neighbors
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        let nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                            if (!revealed[nr][nc]) {
+                                revealCell(nr, nc);
+                            }
+                        }
+                    }
+                }
+            }
+            renderBoard();
+            checkWin();
+        }
+
+        function revealAllMines() {
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c] === 'M') {
+                        revealed[r][c] = true;
+                    }
+                }
+            }
+            renderBoard();
+        }
+
+        function checkWin() {
+            let safeCells = 0;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (!revealed[r][c] && board[r][c] !== 'M') {
+                        safeCells++;
+                    }
+                }
+            }
+            if (safeCells === 0 && !gameOver) {
+                gameOver = true;
+                document.getElementById('status').textContent = 'Selamat! Kamu menang!';
+                revealAllMines();
+            }
+        }
+
+        document.getElementById('restart').onclick = initGame;
+
+        document.getElementById('apply').onclick = function() {
+            let newRows = parseInt(document.getElementById('inputRows').value);
+            let newCols = parseInt(document.getElementById('inputCols').value);
+            let newMines = parseInt(document.getElementById('inputMines').value);
+
+            // Validasi nilai
+            if (isNaN(newRows) || newRows < 3) newRows = 3;
+            if (isNaN(newCols) || newCols < 3) newCols = 3;
+            if (isNaN(newMines) || newMines < 1) newMines = 1;
+            let maxMines = newRows * newCols - 1;
+            if (newMines > maxMines) newMines = maxMines;
+
+            ROWS = newRows;
+            COLS = newCols;
+            MINES = newMines;
+            document.getElementById('inputRows').value = ROWS;
+            document.getElementById('inputCols').value = COLS;
+            document.getElementById('inputMines').max = maxMines;
+            document.getElementById('inputMines').value = MINES;
+            initGame();
+        };
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
